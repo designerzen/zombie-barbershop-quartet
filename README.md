@@ -11,7 +11,20 @@ pnpm install
 pnpm dev
 ```
 
-Allow the microphone, then click once so the browser starts audio. Any octave counts. Left and right arrows move the pointer one note at a time if you have no microphone. Microphone input is analysed in the browser and is not played back, recorded or uploaded.
+Allow the microphone, then click once so the browser starts audio. Any octave counts. With no microphone, hold A W S E D F T G Y H U J for C to B, or use the left and right arrows to move the pointer one note at a time. Microphone input is analysed in the browser and is not played back, recorded or uploaded.
+
+As each song ring lands, a soft four-voice chord plays, so you can hear the harmony your note belongs to. The microphone uses the browser's echo cancellation so those chords aren't scored as your voice; headphones work best.
+
+### Points
+
+These come from the earlier TypeScript remake:
+
+- A note counts if your pitch comes within half a semitone at any time from 200 ms before its ring lands to 200 ms after.
+- A hit scores 100 points when dead on and 50 at the edge.
+- Consecutive hits raise a multiplier one step every four hits, up to ×4. A miss resets it.
+- Your best score is saved in this browser.
+
+The readout in the top-left shows the score, the multiplier for the next hit, and your best.
 
 Live: https://designerzen.github.io/zombie-barbershop-quartet/
 
@@ -43,11 +56,11 @@ The port keeps the original's look and behaviour and fixes the bugs listed in [R
 ## Development
 
 ```sh
-pnpm test       # pitch detection, smoothing, matching, song parsing and looping
+pnpm test       # pitch detection, smoothing, matching, scoring, song parsing and looping
 pnpm test:e2e   # renders in headless Chromium
 pnpm build      # type check and production bundle in dist/
 ```
 
-`app/main.ts` is the port of `Zombies.as`. `app/tunnel.ts` holds its geometry and colours, `app/song.ts` ports `Song.as`, and `app/pitch.ts` and `app/microphone.ts` replace `ProcessMicroPhone.as`. Pushes to `main` that pass these checks deploy to GitHub Pages.
+`app/main.ts` is the port of `Zombies.as`. `app/tunnel.ts` holds its geometry and colours, `app/song.ts` ports `Song.as`, and `app/pitch.ts` and `app/audio.ts` replace `ProcessMicroPhone.as`. Pushes to `main` that pass these checks deploy to GitHub Pages.
 
 The Flash source is unchanged in `src/`, `ext/`, `bin/` and `deploy/`, and on the [`archive/flash-original`](https://github.com/designerzen/zombie-barbershop-quartet/tree/archive/flash-original) branch.

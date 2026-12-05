@@ -70,3 +70,13 @@ export function getEvents(
     ? inRange(lastTime, nextTime)
     : [...inRange(lastTime, song.length), ...inRange(0, nextTime)];
 }
+
+/** Seconds until the next event, wrapping round the loop; used to hold the chord. */
+export function eventSeconds(song: Song, event: SongEvent): number {
+  let beats = song.length;
+  for (const other of song.events) {
+    const gap = (other.position - event.position + song.length) % song.length;
+    if (gap > 0 && gap < beats) beats = gap;
+  }
+  return (beats * 60) / song.tempo;
+}

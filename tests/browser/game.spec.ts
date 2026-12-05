@@ -42,3 +42,17 @@ test("serves song.txt in the original format", async ({ request }) => {
   expect(Number(tempo)).toBeGreaterThan(0);
   expect(Number(length)).toBeGreaterThan(0);
 });
+
+test("holding a note key on the right note scores points", async ({ page }) => {
+  // Every voice sings C, twice a second, so any ring that lands is a C.
+  const events = Array.from({ length: 8 }, (_, i) => `${i}:60,72,48,36:la`).join("\n");
+  await page.route("**/song.txt", (route) =>
+    route.fulfill({ contentType: "text/plain", body: `120\n8\n${events}` }),
+  );
+  await page.goto("./");
+  await page.keyboard.down("a");
+  await expect
+    .poll(() => page.locator("#stage").getAttribute("data-score"), { timeout: 10000 })
+    .not.toBe("0");
+  await page.keyboard.up("a");
+});

@@ -85,6 +85,12 @@ export class PitchSmoother {
     }
   }
 
+  /** A held note key places the pointer on that note at full confidence. */
+  set(pitch: number): void {
+    this.pitch = ((pitch % 12) + 12) % 12;
+    this.confidence = 1;
+  }
+
   /** Left/right arrow keys step the pointer by one note (30 degrees). */
   nudge(semitones: number): void {
     this.pitch = (((this.pitch + semitones) % 12) + 12) % 12;

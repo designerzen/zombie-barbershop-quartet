@@ -51,3 +51,17 @@ export function ringProgress(elapsed: number): { eased: number; alpha: number } 
   const eased = t * t;
   return { eased, alpha: 0.3 + 0.7 * eased };
 }
+
+/** From the remake: pitch is checked from 200 ms before a ring lands to 200 ms after. */
+export const HIT_WINDOW = 0.2;
+
+/** Streak multiplier from the remake: x1, then one step every four hits, up to x4. */
+export const multiplier = (streak: number): number =>
+  Math.min(4, 1 + Math.floor(Math.max(0, streak - 1) / 4));
+
+/**
+ * Points for a hit, given the closest the voice came (in semitones, under 0.5)
+ * and the streak including this hit: 100 when dead on, 50 at the edge.
+ */
+export const points = (error: number, streak: number): number =>
+  Math.round(100 * (1 - Math.abs(error))) * multiplier(streak);

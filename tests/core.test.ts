@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PitchDetector, PitchSmoother, frequencyToPitch } from "../app/pitch";
-import { getEvents, parseSong, songTime } from "../app/song";
-import { hsb2rgb, isMatch, noteDifference, ringProgress } from "../app/tunnel";
+import { eventSeconds, getEvents, parseSong, songTime } from "../app/song";
+import { hsb2rgb, isMatch, multiplier, noteDifference, points, ringProgress } from "../app/tunnel";
 import { readFileSync } from "node:fs";
 
 const midiToHz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -117,4 +117,29 @@ test("bundled song.txt is valid four-part harmony", () => {
   const song = parseSong(readFileSync(new URL("../public/song.txt", import.meta.url), "utf8"));
   assert.ok(song.events.length > 0);
   for (const event of song.events) assert.equal(event.notes.length, 4);
+});
+
+test("points: 100 dead on, 50 at the edge, streak multiplier steps every four hits to x4", () => {
+  assert.deepEqual([1, 4, 5, 8, 9, 13, 40].map(multiplier), [1, 1, 2, 2, 3, 4, 4]);
+  assert.equal(points(0, 1), 100);
+  assert.equal(points(0.25, 1), 75);
+  assert.equal(points(0.5, 1), 50);
+  assert.equal(points(0, 5), 200);
+  assert.equal(points(0.1, 20), 360);
+});
+
+test("chords hold until the next event, wrapping round the loop", () => {
+  const song = parseSong("120\n8\n0:60:a\n0:64:b\n2:67:c\n6:72:d");
+  assert.equal(eventSeconds(song, song.events[0]!), 1);
+  assert.equal(eventSeconds(song, song.events[2]!), 2);
+  assert.equal(eventSeconds(song, song.events[3]!), 1);
+  const single = parseSong("60\n4\n1:60:x");
+  assert.equal(eventSeconds(single, single.events[0]!), 4);
+});
+
+test("a held note key sets the pointer at full confidence", () => {
+  const smoother = new PitchSmoother();
+  smoother.set(14);
+  assert.equal(smoother.pitch, 2);
+  assert.equal(smoother.confidence, 1);
 });
