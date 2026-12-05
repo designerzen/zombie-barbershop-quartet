@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+
+<project name="Zombies" default="Test In Browser" basedir=".">
+	
+	<property file="build.properties"/>
+	
+	<target name="Compile And Test" depends="Compile, Deploy Test Files, Launch Test Version" description="Builds the app and launches it in the Flash Player" />
+
+	<target name="Test In Browser" depends="Compile, Deploy Test Files, Copy To Webroot, Launch In Browser" description="Builds the app and deploys it to the local web location" />
+	
+	<target name="Compile">
+	    <exec executable="${mxmlc}">
+	    	<arg value="-source-path=${srcdir}"/> 
+	    	<arg value="-source-path+=${basedir}/../logging/src"/> 
+	    	<arg value="-source-path+=${basedir}/../shared/src"/> 
+	        <arg value="-library-path=${core}"/>
+	        <arg value="-library-path+=${libsdir}"/>
+	    	<arg value="-default-frame-rate=${framerate}"/>
+	    	<arg value="-default-background-color=${bgcolor}"/>
+	    	<arg line="-default-size ${width} ${height}"/>
+	    	<arg value="-incremental=false"/>
+	    	<arg value="-strict=true"/>
+	    	<arg value="-debug=true"/>
+	    	<arg value="-target-player=10"/>
+	    	<arg value="${mainclass}"/>
+	    	<arg value="-output=${buildswf}"/>
+	    </exec>
+	</target>
+
+	<target name="Deploy Test Files">
+		<copy file="${buildswf}" tofile="${deployswf}" overwrite="true" />
+	</target>
+
+	<target name="Copy To Webroot" description="Copies the test files to the local web root">
+		<copy todir="${webdir}" verbose="true" failonerror="false" overwrite="true">
+			<fileset dir="${deploydir}"/>
+		</copy>	
+	</target>
+	
+	<target name="Launch Test Version">
+		<exec executable="open" dir=".">
+			<arg line="${deployswf}" />
+		</exec>
+	</target>
+	
+	<target name="Launch In Browser">
+		<exec executable="open" dir=".">
+			<arg line="${webroot}" />
+		</exec>
+	</target>
+
+	<target name="Open Log Console" description="Opens the logging console for viewing the output of trace commands">
+		<exec executable="open" dir=".">
+			<arg line="${console}" />
+		</exec>
+	</target>
+</project>
