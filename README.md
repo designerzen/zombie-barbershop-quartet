@@ -23,6 +23,14 @@ pnpm test:e2e     # browser gameplay and Web Audio integration tests
 
 Publish `dist/` to an HTTPS static host to play remotely. No backend, Flash runtime, audio downloads, or original synchronisation server is needed. Google Fonts enhance typography when available; system fonts work without that request.
 
+## GitHub Pages
+
+Play at **https://designerzen.github.io/zombie-barbershop-quartet/**.
+
+The **Test and deploy GitHub Pages** workflow runs the core tests, production build, and browser tests on pushes to `main`. Only successful runs upload `dist/` and deploy it to the `github-pages` environment. Pull requests run validation without publishing. The workflow can also be started manually from Actions on `main`.
+
+The repository's Pages publishing source is **GitHub Actions**. Vite receives the Pages base path from `actions/configure-pages`, so built asset URLs include the repository subdirectory. Local development continues to use `/`. No deployment secret is required; the workflow uses GitHub's scoped token and OpenID Connect.
+
 ## Play
 
 1. Choose Lead, Tenor, Baritone, or Bass. **First note** plays your starting pitch.
