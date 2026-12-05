@@ -1,23 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, APPROACH } from "../app/game";
-import { PitchDetector } from "../app/pitch";
-import {
-  MIDNIGHT,
-  hzToMidi,
-  midiToHz,
-  parseSong,
-  pitchDistance,
-} from "../app/music";
+import { PitchDetector, PitchSmoother, frequencyToPitch } from "../app/pitch";
+import { getEvents, parseSong, songTime } from "../app/song";
+import { hsb2rgb, isMatch, noteDifference, ringProgress } from "../app/tunnel";
+import { readFileSync } from "node:fs";
 
-test("pitch distance is symmetric, octave independent, and handles B/C wrap", () => {
-  assert.equal(pitchDistance(60, 60), 0);
-  assert.equal(pitchDistance(72, 60), 0);
-  assert.ok(Math.abs(pitchDistance(59.8, 60) - 20) < 0.0001);
-  assert.ok(Math.abs(pitchDistance(60.2, 60) - 20) < 0.0001);
-  assert.equal(pitchDistance(59, 60), 100);
-  assert.equal(hzToMidi(440), 69);
-});
+const midiToHz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+const hzToMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 
 for (const sampleRate of [44100, 48000, 96000]) {
   for (const midi of [36, 43, 48, 60, 69, 76, 84]) {
@@ -61,68 +50,71 @@ test("silence, low-level input, DC input, and deterministic noise do not become 
   assert.equal(detector.detect(noise, 48000), null);
 });
 
-test("exact match and both sides of tuning tolerance score; silence and wrong pitch miss", () => {
-  for (const offset of [0, 0.45, -0.45, 12]) {
-    const game = new Game(MIDNIGHT, 0, 80, 50);
-    game.update(APPROACH, 60 + offset);
-    game.update(APPROACH + 0.21, null);
-    assert.equal(game.hits, 1);
-    assert.equal(game.combo, 1);
-  }
-  for (const pitch of [null, 61, 59.4]) {
-    const game = new Game(MIDNIGHT, 0, 80, 50);
-    game.update(APPROACH, pitch);
-    game.update(APPROACH + 0.21, null);
-    assert.equal(game.hits, 0);
-  }
+test("matching is symmetric, octave independent, and wraps B to C", () => {
+  assert.ok(isMatch(0, 0));
+  assert.ok(isMatch(0.45, 0));
+  assert.ok(isMatch(11.6, 0));
+  assert.ok(!isMatch(0.55, 0));
+  assert.ok(!isMatch(11.4, 0));
+  assert.ok(!isMatch(3, 0));
+  assert.equal(noteDifference(11, 0), -1);
+  assert.equal(noteDifference(1, 11), 2);
+  assert.equal(frequencyToPitch(440), 9);
+  assert.ok(Math.abs(frequencyToPitch(midiToHz(72)) - 0) < 1e-9);
 });
 
-test("timing window is symmetric; every overdue note is judged once after a frame gap", () => {
-  for (const offset of [-0.19, 0.19]) {
-    const game = new Game(MIDNIGHT, 0, 80, 50);
-    game.update(APPROACH + offset, 60);
-    game.update(APPROACH + 0.21, null);
-    assert.equal(game.hits, 1);
-  }
-  const game = new Game(MIDNIGHT, 0, 80, 50);
-  assert.equal(
-    game.update(game.duration + 1, null).length,
-    MIDNIGHT.chords.length,
-  );
-  assert.equal(game.update(game.duration + 2, null).length, 0);
-  assert.equal(game.judged, MIDNIGHT.chords.length);
+test("hsb2rgb matches the original colour wheel", () => {
+  assert.equal(hsb2rgb(0, 1, 1), "rgb(255,0,0)");
+  assert.equal(hsb2rgb(120, 1, 1), "rgb(0,255,0)");
+  assert.equal(hsb2rgb(240, 1, 1), "rgb(0,0,255)");
+  assert.equal(hsb2rgb(330, 1, 1), "rgb(255,0,127)");
 });
 
-test("all four parts retain the exact arrangement and a perfect run receives increasing multipliers", () => {
-  for (const part of [0, 1, 2, 3] as const) {
-    const game = new Game(MIDNIGHT, part, 80, 50);
-    game.targets.forEach((target, i) => {
-      assert.equal(target.midi, MIDNIGHT.chords[i]!.notes[part]);
-      game.update(target.at, target.midi);
-      game.update(target.at + 0.21, null);
-    });
-    assert.equal(game.accuracy, 100);
-    assert.equal(game.bestCombo, MIDNIGHT.chords.length);
-    assert.ok(game.score > MIDNIGHT.chords.length * 100);
-    assert.equal(game.duration, 28);
-  }
+test("rings ease in from 30% to full alpha over four seconds", () => {
+  assert.deepEqual(ringProgress(0), { eased: 0, alpha: 0.3 });
+  assert.equal(ringProgress(2).eased, 0.25);
+  assert.deepEqual(ringProgress(4), { eased: 1, alpha: 1 });
+  assert.deepEqual(ringProgress(9), { eased: 1, alpha: 1 });
 });
 
-test("original song format imports blank lines, CRLF, lyrics containing colons, and unsorted events", () => {
-  const { song, tempo } = parseSong(
-    "80\r\n8\r\n4:62,67,59,43:stay:alive\r\n\r\n0:60:hello\r\n",
-  );
-  assert.equal(tempo, 80);
-  assert.equal(song.chords[0]!.duration, 4);
-  assert.deepEqual(song.chords[0]!.notes, [60, 60, 60, 60]);
-  assert.equal(song.chords[1]!.lyric, "stay:alive");
-  for (const bad of [
-    "0\n8\n0:60:x",
-    "80\n0\n0:60:x",
-    "80\n8\n0:no:x",
-    "80\n8\n0:60:x\n0:64:y",
-    "80\n8",
-    "80\n8\n8:60:x",
-  ])
+test("smoothing follows a held note, wraps B to C, and holds still in silence", () => {
+  const smoother = new PitchSmoother();
+  for (let i = 0; i < 10; i++)
+    smoother.push({ frequency: midiToHz(71), confidence: 1, level: 0.1 });
+  assert.ok(Math.abs(smoother.pitch - 11) < 1e-6);
+  smoother.push({ frequency: midiToHz(72), confidence: 1, level: 0.1 });
+  assert.ok(smoother.pitch > 11 || smoother.pitch < 0.5, String(smoother.pitch));
+  for (let i = 0; i < 10; i++)
+    smoother.push({ frequency: midiToHz(72), confidence: 1, level: 0.1 });
+  const held = smoother.pitch;
+  for (let i = 0; i < 10; i++) smoother.push(null);
+  assert.ok(Math.abs(smoother.pitch - held) < 1e-9);
+  assert.ok(smoother.confidence < 0.001);
+  smoother.nudge(-1);
+  assert.ok(Math.abs(smoother.pitch - ((held + 11) % 12)) < 1e-9);
+});
+
+test("song format parses lyrics with colons and rejects bad metadata", () => {
+  const song = parseSong("80\r\n8\r\n\r\n0:60,64,55,48:hello\r\n4:62:stay:alive\r\n");
+  assert.equal(song.tempo, 80);
+  assert.equal(song.length, 8);
+  assert.deepEqual(song.events[0]!.notes, [60, 64, 55, 48]);
+  assert.equal(song.events[1]!.lyric, "stay:alive");
+  for (const bad of ["0\n8\n0:60:x", "80\n0\n0:60:x", "80\n8\n0:no:x", "80\n8\n8:60:x", "80\n8\n0::x"])
     assert.throws(() => parseSong(bad));
+});
+
+test("song loops against the clock and keeps every event across the loop boundary", () => {
+  const song = parseSong("60\n4\n0:60:a\n0:64:b\n3.5:67:c");
+  assert.equal(songTime(song, 5), 1);
+  assert.equal(songTime(song, 3.75), 3.75);
+  assert.deepEqual(getEvents(song, 3.25, 0.25).map((e) => e.lyric), ["c", "a", "b"]);
+  assert.deepEqual(getEvents(song, 0, 0.1).map((e) => e.lyric), ["a", "b"]);
+  assert.deepEqual(getEvents(song, 1, 3), []);
+});
+
+test("bundled song.txt is valid four-part harmony", () => {
+  const song = parseSong(readFileSync(new URL("../public/song.txt", import.meta.url), "utf8"));
+  assert.ok(song.events.length > 0);
+  for (const event of song.events) assert.equal(event.notes.length, 4);
 });

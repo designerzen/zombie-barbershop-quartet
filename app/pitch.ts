@@ -51,3 +51,42 @@ export class PitchDetector {
     return null;
   }
 }
+
+const PITCH_SMOOTHING = 0.3;
+
+/** Hz to pitch class 0-12, C = 0 (ProcessMicroPhone.frequencyToPitch). */
+export const frequencyToPitch = (frequency: number): number =>
+  (((45 + 12 * Math.log2(frequency / 440)) % 12) + 12) % 12;
+
+/**
+ * The original's smoothing: pitch and confidence are treated as a polar point
+ * (angle = pitch class, radius = confidence) and interpolated, so the pointer
+ * wraps B to C smoothly and holds still when the voice falls silent.
+ */
+export class PitchSmoother {
+  pitch = 0;
+  confidence = 0;
+
+  push(detected: Pitch | null): void {
+    const confidence = detected ? detected.confidence : 0;
+    const note = detected ? frequencyToPitch(detected.frequency) : 0;
+    const angle = (Math.PI * 2 * note) / 12;
+    const oldAngle = (Math.PI * 2 * this.pitch) / 12;
+    // Flash Point.interpolate(old, new, f) = old * f + new * (1 - f).
+    const x =
+      this.confidence * Math.cos(oldAngle) * PITCH_SMOOTHING +
+      confidence * Math.cos(angle) * (1 - PITCH_SMOOTHING);
+    const y =
+      this.confidence * Math.sin(oldAngle) * PITCH_SMOOTHING +
+      confidence * Math.sin(angle) * (1 - PITCH_SMOOTHING);
+    this.confidence = Math.hypot(x, y);
+    if (this.confidence > 0) {
+      this.pitch = (((12 * Math.atan2(y, x)) / (Math.PI * 2)) + 12) % 12;
+    }
+  }
+
+  /** Left/right arrow keys step the pointer by one note (30 degrees). */
+  nudge(semitones: number): void {
+    this.pitch = (((this.pitch + semitones) % 12) + 12) % 12;
+  }
+}
